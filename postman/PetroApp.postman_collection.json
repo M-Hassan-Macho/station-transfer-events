@@ -1,0 +1,356 @@
+{
+  "info": {
+    "_postman_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    "name": "PetroApp Transfer Reconciliation API",
+    "description": "Versioned REST API for ingesting transfer events and station reconciliation summaries.\n\n**Base path:** `/api/v1`\n\n**Authentication:** Set the `apiKey` collection/environment variable (must match `API_KEY` in `.env`). Sent as the `api-key` request header.\n\n**Prerequisites:**\n1. `php artisan migrate:fresh --seed` — seeds stations S1–S5\n2. Set `baseUrl` (local: `http://localhost:8000/api/v1`, Docker: `http://localhost:8080/api/v1`)\n3. Set `apiKey` to your `API_KEY` value\n\n**Station identifiers:**\n- **POST /transfers** — `station_id` in the JSON body is the station **code** (e.g. `S1`)\n- **GET /stations/{station_id}/summary** — URL accepts station **code** (`S1`) or numeric **database id** (`1`). Response always returns `station_id` as the code.\n\n**Seeded stations:** S1 Central, S2 North, S3 South, S4 East, S5 West (DB ids 1–5 after fresh seed).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "apikey",
+    "apikey": [
+      {
+        "key": "key",
+        "value": "api-key",
+        "type": "string"
+      },
+      {
+        "key": "value",
+        "value": "{{apiKey}}",
+        "type": "string"
+      },
+      {
+        "key": "in",
+        "value": "header",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8000/api/v1"
+    },
+    {
+      "key": "stationCode",
+      "value": "S1"
+    },
+    {
+      "key": "stationDbId",
+      "value": "1"
+    },
+    {
+      "key": "apiKey",
+      "value": "rALhdth3ltFC8JwvwySLDqsI8ojJTooAJbSH9SbVg6DkZTzvPr7KGn2kPpm5gSlv"
+    }
+  ],
+  "item": [
+    {
+      "name": "v1",
+      "description": "API version 1",
+      "item": [
+        {
+          "name": "Transfers",
+          "item": [
+            {
+              "name": "Ingest transfer events (batch)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"events\": [\n    {\n      \"event_id\": \"E1\",\n      \"station_id\": \"S1\",\n      \"amount\": 100.5,\n      \"status\": \"approved\",\n      \"created_at\": \"2026-02-19T10:00:00Z\"\n    },\n    {\n      \"event_id\": \"E2\",\n      \"station_id\": \"S1\",\n      \"amount\": 50,\n      \"status\": \"pending\",\n      \"created_at\": \"2026-02-19T11:00:00Z\"\n    }\n  ]\n}"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["transfers"]
+                },
+                "description": "Ingest a batch of transfer events.\n\n**Note:** `station_id` in the body is the station **code** (must exist in `stations` table).\n\n**Response:** `{ \"inserted\": 2, \"duplicates\": 0 }`"
+              },
+              "response": []
+            },
+            {
+              "name": "Ingest single approved event",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"events\": [\n    {\n      \"event_id\": \"E-SINGLE-{{$timestamp}}\",\n      \"station_id\": \"{{stationCode}}\",\n      \"amount\": 250.75,\n      \"status\": \"approved\",\n      \"created_at\": \"2026-02-19T10:00:00Z\"\n    }\n  ]\n}"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["transfers"]
+                },
+                "description": "Ingest one event with a unique `event_id` (Postman timestamp suffix avoids duplicates on repeat runs)."
+              },
+              "response": []
+            },
+            {
+              "name": "Ingest event — ISO8601 offset timestamp",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"events\": [\n    {\n      \"event_id\": \"E-ISO8601-{{$timestamp}}\",\n      \"station_id\": \"S1\",\n      \"amount\": 100,\n      \"status\": \"approved\",\n      \"created_at\": \"2026-02-19T10:00:00+00:00\"\n    }\n  ]\n}"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["transfers"]
+                },
+                "description": "Accepts parseable ISO8601 timestamps (Z suffix or numeric offset)."
+              },
+              "response": []
+            },
+            {
+              "name": "Resubmit duplicate event_id",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"events\": [\n    {\n      \"event_id\": \"E1\",\n      \"station_id\": \"S1\",\n      \"amount\": 999.99,\n      \"status\": \"approved\",\n      \"created_at\": \"2026-02-19T10:00:00Z\"\n    }\n  ]\n}"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["transfers"]
+                },
+                "description": "Resubmit an existing `event_id`. Expected: `{ \"inserted\": 0, \"duplicates\": 1 }`. Original row is never overwritten."
+              },
+              "response": []
+            },
+            {
+              "name": "Validation error — negative amount",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"events\": [\n    {\n      \"event_id\": \"E-INVALID\",\n      \"station_id\": \"S1\",\n      \"amount\": -1,\n      \"status\": \"approved\",\n      \"created_at\": \"2026-02-19T10:00:00Z\"\n    }\n  ]\n}"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["transfers"]
+                },
+                "description": "Fail-fast validation. Expected HTTP **400**: `{ \"message\": \"Validation failed\", \"errors\": { ... } }`"
+              },
+              "response": []
+            },
+            {
+              "name": "Validation error — unknown station code",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"events\": [\n    {\n      \"event_id\": \"E-UNKNOWN-STATION\",\n      \"station_id\": \"UNKNOWN\",\n      \"amount\": 100,\n      \"status\": \"approved\",\n      \"created_at\": \"2026-02-19T10:00:00Z\"\n    }\n  ]\n}"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["transfers"]
+                },
+                "description": "Body `station_id` must match a seeded station **code** (S1–S5). Expected HTTP **400**."
+              },
+              "response": []
+            },
+            {
+              "name": "Unknown status (stored, excluded from totals)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"events\": [\n    {\n      \"event_id\": \"E-UNKNOWN-STATUS-{{$timestamp}}\",\n      \"station_id\": \"S2\",\n      \"amount\": 75,\n      \"status\": \"custom_status\",\n      \"created_at\": \"2026-02-19T12:00:00Z\"\n    }\n  ]\n}"
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/transfers",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["transfers"]
+                },
+                "description": "Unknown statuses are stored but excluded from `total_approved_amount`."
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Stations",
+          "item": [
+            {
+              "name": "Get station summary (by code)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/stations/{{stationCode}}/summary",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["stations", "{{stationCode}}", "summary"]
+                },
+                "description": "Reconciliation summary using station **code** (e.g. S1).\n\n- `events_count` — all stored events\n- `total_approved_amount` — approved only\n- Response `station_id` is always the code"
+              },
+              "response": []
+            },
+            {
+              "name": "Get station summary (by database id)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/stations/{{stationDbId}}/summary",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["stations", "{{stationDbId}}", "summary"]
+                },
+                "description": "Same summary as by code, but URL uses numeric **database id** (S1 = `1` after fresh seed).\n\nResponse still returns `\"station_id\": \"S1\"`."
+              },
+              "response": []
+            },
+            {
+              "name": "Get station summary — S2",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/stations/S2/summary",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["stations", "S2", "summary"]
+                },
+                "description": "Example summary for North Station (code S2, id 2 after fresh seed)."
+              },
+              "response": []
+            },
+            {
+              "name": "Get station summary — unknown station",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/stations/UNKNOWN/summary",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["stations", "UNKNOWN", "summary"]
+                },
+                "description": "Unknown code or id returns zero totals with HTTP **200**."
+              },
+              "response": []
+            }
+          ]
+        },
+        {
+          "name": "Auth",
+          "item": [
+            {
+              "name": "Unauthorized — missing api-key",
+              "request": {
+                "auth": {
+                  "type": "noauth"
+                },
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Accept",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/stations/S1/summary",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["stations", "S1", "summary"]
+                },
+                "description": "Expected HTTP **401**: `{ \"message\": \"Unauthenticated\" }`"
+              },
+              "response": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,209 @@
+openapi: 3.0.3
+info:
+  title: PetroApp Transfer Reconciliation API
+  description: |
+    REST API for ingesting transfer events and reconciling approved totals per station.
+
+    **Idempotency:** Duplicate `event_id` values are ignored via a database UNIQUE constraint
+    and `insertOrIgnore()` within a transaction. Existing rows are never overwritten.
+
+    **Concurrency:** Overlapping ingest requests rely on the same DB constraint so concurrent
+    inserts of the same `event_id` cannot double-insert.
+  version: 1.0.0
+  contact:
+    name: PetroApp API Support
+
+servers:
+  - url: http://localhost:8080/api/v1
+    description: Docker (nginx)
+  - url: http://localhost:8000/api/v1
+    description: Local artisan serve
+
+paths:
+  /transfers:
+    post:
+      summary: Ingest transfer events
+      description: |
+        Accepts a batch of transfer events. Uses fail-fast validation — if any event in the
+        batch is invalid, the entire request is rejected with HTTP 400.
+      operationId: ingestTransferEvents
+      tags:
+        - Transfers
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransferIngestRequest'
+            examples:
+              sampleBatch:
+                summary: Sample batch ingest
+                value:
+                  events:
+                    - event_id: E1
+                      station_id: S1
+                      amount: 100.5
+                      status: approved
+                      created_at: '2026-02-19T10:00:00Z'
+                    - event_id: E2
+                      station_id: S1
+                      amount: 50
+                      status: pending
+                      created_at: '2026-02-19T11:00:00Z'
+      responses:
+        '200':
+          description: Batch processed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransferIngestResponse'
+              examples:
+                success:
+                  value:
+                    inserted: 7
+                    duplicates: 3
+        '400':
+          description: Validation failed (entire batch rejected)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+              examples:
+                invalidAmount:
+                  value:
+                    message: Validation failed
+                    errors:
+                      events.1.amount:
+                        - The events.1.amount field must be at least 0.
+
+  /stations/{station_id}/summary:
+    get:
+      summary: Get station reconciliation summary
+      description: |
+        Returns the total count of stored events and the sum of approved amounts for a station.
+        Only events with `status == "approved"` contribute to `total_approved_amount`.
+      operationId: getStationSummary
+      tags:
+        - Stations
+      parameters:
+        - name: station_id
+          in: path
+          required: true
+          schema:
+            type: string
+          example: S1
+      responses:
+        '200':
+          description: Station summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StationSummaryResponse'
+              examples:
+                sample:
+                  value:
+                    station_id: S1
+                    total_approved_amount: 450.25
+                    events_count: 12
+        '404':
+          description: Not used — unknown stations return zero totals with HTTP 200
+
+components:
+  schemas:
+    TransferEvent:
+      type: object
+      required:
+        - event_id
+        - station_id
+        - amount
+        - status
+        - created_at
+      properties:
+        event_id:
+          type: string
+          description: Globally unique event identifier
+          example: E1
+        station_id:
+          type: string
+          example: S1
+        amount:
+          type: number
+          format: float
+          minimum: 0
+          example: 100.5
+        status:
+          type: string
+          description: Unknown statuses are stored but excluded from approved totals
+          example: approved
+        created_at:
+          type: string
+          format: date-time
+          description: Parseable ISO8601 timestamp (e.g. 2026-02-19T10:00:00Z or 2026-02-19T10:00:00+00:00)
+          example: '2026-02-19T10:00:00Z'
+
+    TransferIngestRequest:
+      type: object
+      required:
+        - events
+      properties:
+        events:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/TransferEvent'
+
+    TransferIngestResponse:
+      type: object
+      required:
+        - inserted
+        - duplicates
+      properties:
+        inserted:
+          type: integer
+          minimum: 0
+          example: 7
+        duplicates:
+          type: integer
+          minimum: 0
+          example: 3
+
+    StationSummaryResponse:
+      type: object
+      required:
+        - station_id
+        - total_approved_amount
+        - events_count
+      properties:
+        station_id:
+          type: string
+          example: S1
+        total_approved_amount:
+          type: number
+          format: float
+          example: 450.25
+        events_count:
+          type: integer
+          minimum: 0
+          example: 12
+
+    ValidationErrorResponse:
+      type: object
+      required:
+        - message
+        - errors
+      properties:
+        message:
+          type: string
+          example: Validation failed
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+
+tags:
+  - name: Transfers
+    description: Transfer event ingestion
+  - name: Stations
+    description: Station reconciliation summaries
